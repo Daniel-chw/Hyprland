@@ -132,21 +132,59 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode) {
                 Cursor::overrideController->setOverride("sw-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
                 break;
         }
-    } else if (m_beginDragXY.x < m_beginDragPositionXY.x + m_beginDragSizeXY.x / 2.F) {
-        if (m_beginDragXY.y < m_beginDragPositionXY.y + m_beginDragSizeXY.y / 2.F) {
-            m_grabbedCorner = CORNER_TOPLEFT;
-            Cursor::overrideController->setOverride("nw-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
-        } else {
-            m_grabbedCorner = CORNER_BOTTOMLEFT;
-            Cursor::overrideController->setOverride("sw-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
-        }
     } else {
-        if (m_beginDragXY.y < m_beginDragPositionXY.y + m_beginDragSizeXY.y / 2.F) {
-            m_grabbedCorner = CORNER_TOPRIGHT;
-            Cursor::overrideController->setOverride("ne-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+        const float xFifth = m_beginDragSizeXY.x / 5.F;
+        const float yFifth = m_beginDragSizeXY.y / 5.F;
+
+        const bool inLeftThird   = m_beginDragXY.x < m_beginDragPositionXY.x + xFifth;
+        const bool inRightThird  = m_beginDragXY.x >= m_beginDragPositionXY.x + 4.F * xFifth;
+        const bool inTopThird    = m_beginDragXY.y < m_beginDragPositionXY.y + yFifth;
+        const bool inBottomThird = m_beginDragXY.y >= m_beginDragPositionXY.y + 4.F * yFifth;
+
+        const bool isResizeMode = m_dragMode == MBIND_RESIZE || m_dragMode == MBIND_RESIZE_FORCE_RATIO || m_dragMode == MBIND_RESIZE_BLOCK_RATIO;
+        const bool middleX      = !inLeftThird && !inRightThird;
+        const bool middleY      = !inTopThird && !inBottomThird;
+
+        if (isResizeMode && middleX && middleY) {
+            CKeybindManager::changeMouseBindMode(MBIND_INVALID);
+            return;
+        }
+
+        if (isResizeMode && middleX) {
+            // top or bottom edge — resize Y only
+            if (inTopThird) {
+                m_grabbedCorner = EDGE_TOP;
+                Cursor::overrideController->setOverride("n-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            } else {
+                m_grabbedCorner = EDGE_BOTTOM;
+                Cursor::overrideController->setOverride("s-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            }
+        } else if (isResizeMode && middleY) {
+            // left or right edge — resize X only
+            if (inLeftThird) {
+                m_grabbedCorner = EDGE_LEFT;
+                Cursor::overrideController->setOverride("w-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            } else {
+                m_grabbedCorner = EDGE_RIGHT;
+                Cursor::overrideController->setOverride("e-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            }
         } else {
-            m_grabbedCorner = CORNER_BOTTOMRIGHT;
-            Cursor::overrideController->setOverride("se-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            const bool leftSide = inLeftThird || (!inRightThird && m_beginDragXY.x < m_beginDragPositionXY.x + m_beginDragSizeXY.x / 2.F);
+            const bool topSide  = inTopThird  || (!inBottomThird && m_beginDragXY.y < m_beginDragPositionXY.y + m_beginDragSizeXY.y / 2.F);
+
+            if (leftSide && topSide) {
+                m_grabbedCorner = CORNER_TOPLEFT;
+                Cursor::overrideController->setOverride("nw-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            } else if (leftSide && !topSide) {
+                m_grabbedCorner = CORNER_BOTTOMLEFT;
+                Cursor::overrideController->setOverride("sw-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            } else if (!leftSide && topSide) {
+                m_grabbedCorner = CORNER_TOPRIGHT;
+                Cursor::overrideController->setOverride("ne-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            } else {
+                m_grabbedCorner = CORNER_BOTTOMRIGHT;
+                Cursor::overrideController->setOverride("se-resize", Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            }
         }
     }
 
@@ -307,6 +345,14 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
                 newSize = newSize + Vector2D(DELTA.x, -DELTA.y);
             else if (m_grabbedCorner == CORNER_BOTTOMLEFT)
                 newSize = newSize + Vector2D(-DELTA.x, DELTA.y);
+            else if (m_grabbedCorner == EDGE_TOP)
+                newSize = newSize + Vector2D(0.0, -DELTA.y);
+            else if (m_grabbedCorner == EDGE_BOTTOM)
+                newSize = newSize + Vector2D(0.0, DELTA.y);
+            else if (m_grabbedCorner == EDGE_LEFT)
+                newSize = newSize + Vector2D(-DELTA.x, 0.0);
+            else if (m_grabbedCorner == EDGE_RIGHT)
+                newSize = newSize + Vector2D(DELTA.x, 0.0);
 
             eMouseBindMode mode = m_dragMode;
             if (DRAGGINGTARGET->window() && DRAGGINGTARGET->window()->m_ruleApplicator->keepAspectRatio().valueOrDefault() && mode != MBIND_RESIZE_BLOCK_RATIO)
@@ -339,6 +385,10 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
             else if (m_grabbedCorner == CORNER_TOPRIGHT)
                 newPos = newPos + Vector2D(0.0, (m_beginDragSizeXY - newSize).y);
             else if (m_grabbedCorner == CORNER_BOTTOMLEFT)
+                newPos = newPos + Vector2D((m_beginDragSizeXY - newSize).x, 0.0);
+            else if (m_grabbedCorner == EDGE_TOP)
+                newPos = newPos + Vector2D(0.0, (m_beginDragSizeXY - newSize).y);
+            else if (m_grabbedCorner == EDGE_LEFT)
                 newPos = newPos + Vector2D((m_beginDragSizeXY - newSize).x, 0.0);
 
             if (*SNAPENABLED) {

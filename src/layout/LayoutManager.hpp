@@ -21,6 +21,10 @@ namespace Layout {
         CORNER_TOPRIGHT    = (1 << 1),
         CORNER_BOTTOMRIGHT = (1 << 2),
         CORNER_BOTTOMLEFT  = (1 << 3),
+        EDGE_TOP           = (1 << 4),
+        EDGE_BOTTOM        = (1 << 5),
+        EDGE_LEFT          = (1 << 6),
+        EDGE_RIGHT         = (1 << 7),
     };
 
     inline eRectCorner cornerFromBox(const CBox& box, const Vector2D& pos) {
